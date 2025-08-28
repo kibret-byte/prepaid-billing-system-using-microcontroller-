@@ -1,0 +1,331 @@
+
+#include<reg51.h>
+#include<string.h>
+
+#define port P3
+#define key P2
+#define dataport P1
+
+#define sec 50
+
+sbit rs = port^7;
+sbit rw = port^6;
+sbit en = port^5;
+
+sbit relay=P3^3;
+sbit C_timer=P3^4;
+sbit sendbit=P3^0;
+sbit recbit=P3^1;
+
+sbit col1=key^1;
+sbit col2=key^2;
+sbit col3=key^3;
+sbit row1=key^4;
+sbit row2=key^5;
+sbit row3=key^6;
+sbit row4=key^7;
+
+int amount;
+int card;
+int provius_card;
+int KWH;
+int counter;
+int i=0,k=0;
+char sub_string[5]=' ';	
+char dig_input[15]={0};
+
+
+unsigned char *cmnd_AT = "AT\r";
+unsigned char *cmnd_CMGF = "AT+CMGF=1\r";
+unsigned char *cmnd_CMGLU = "AT+CMGL=\"   !\"\r";
+
+void delay(unsigned int msec) // Time delay function
+{
+int i,j ;
+for(i=0;i<msec;i++)
+  for(j=0;j<1275;j++);
+}
+void serial(unsigned char x)
+ {
+  SBUF=x;
+  while(TI==0);
+  TI=0;
+ }
+void Send_msg(char *aaa) //.......send message from GSM........//
+ {
+ unsigned int i;
+ for(i=0;aaa[i]!=0;i++)
+  {
+  serial(aaa[i]); 
+  }
+ }
+
+void lcd_cmd(unsigned char item) // Function to send command to LCD
+{
+dataport = item;
+rs= 0;
+rw=0;
+en=1;
+delay(1);
+en=0;
+return;
+}
+void lcd_data_string(unsigned char *str) // Function to send data to string
+{
+int i=0;
+while(str[i]!='\0')
+{
+  lcd_data(str[i]);
+  i++;
+  //delay(10);
+}
+return;
+}
+
+void lcd(unsigned char str[10])
+{
+lcd_cmd(0x38);
+lcd_cmd(0x0e);
+lcd_data_string(str);
+}
+
+
+void check_password_col1(){
+row1=row2=row3=row4=1;
+row1=0;
+if(col1==0){
+dig_input[k]=1;	
+lcd_data('1');
+}
+row1=1;
+row2=0;
+if(col1==0){
+dig_input[k]=4;
+ lcd_data('4');
+}
+row2=1;
+row3=0;
+if(col1==0){
+dig_input[k]=7;
+lcd_data('7');
+}
+row3=1;
+row4=0;
+if(col1==0){
+   dig_input[k]='*';
+   lcd_data('*');
+   row4=1;
+if(col1==0)
+{
+  row4=1;
+}
+}
+}
+void check_password_col2(){
+row1=row2=row3=row4=1;
+row1=0;
+if(col2==0){
+dig_input[k]=2;
+lcd_data('2');
+}
+row1=1;
+row2=0;
+if(col2==0){
+dig_input[k]=5;
+lcd_data('5');}
+row2=1;
+row3=0;
+if(col2==0){
+dig_input[k]=8;
+lcd_data('8');}
+row3=1;
+row4=0;
+if(col2==0)
+{
+  dig_input[k]=0;
+  lcd_data('0');
+  row4=1;
+}
+}
+void check_password_col3()
+{
+row1=row2=row3=row4=1;
+row1=0;
+if(col3==0){
+dig_input[k]=3;
+lcd_data('3');}
+row1=1;
+row2=0;
+if(col3==0){
+dig_input[k]=6;
+lcd_data('6');}
+row2=1;
+row3=0;
+if(col3==0){
+dig_input[k]=9;
+lcd_data('9');}
+row3=1;
+row4=0;
+if(col3==0)
+{  dig_input[k]='#';
+lcd_data('#');
+  row4=1;
+}
+}
+
+void accept_from_kepad()
+{
+row1=row2=row3=row4=0;
+while(col1==1 && col2==1 && col3==1);
+for(i=0;i<15;i++)
+{
+  k=i;
+  delay(20);
+  lcd_cmd(0xc1+i);
+  delay(20);
+  row1=row2=row3=row4=0;
+  while(col1==1 && col2==1 && col3==1);
+  row1=row2=row3=row4=0;
+  if(col1==0)
+  check_password_col1();
+  else
+   if(col2==0)
+   check_password_col2();
+   else
+    if(col3==0)
+    check_password_col3();  
+  delay(20);
+}
+}
+card_reader(){
+do{ 
+	lcd_cmd(0x01);  //Clear LCD screen
+  	lcd_cmd(0x81);  
+  	lcd("*888*ID*CardNo#"); 
+	accept_from_kepad();
+	if(!((dig_input[0]=='*')&&(dig_input[1]==8)&&(dig_input[2]==8)&&(dig_input[3]==8)&&(dig_input[4]=='*')&&(dig_input[8]=='*')&&(dig_input[14]=='#')))
+		{
+		lcd_cmd(0x01);  //Clear LCD 
+  		lcd_cmd(0x81);  
+  		lcd("invalid Format");
+		delay(150);
+		relay=0;
+		}
+	} 
+if(card==provius_card){
+	amount=0;
+	relay=0;
+	lcd_cmd(0x01);  //Clear LCD screen
+  	lcd_cmd(0x81);  
+  	lcd("invalid card");
+	delay(150);
+
+  }
+else if(card==12345){
+	amount=5;
+	provius_card=card;
+	}
+else if(card==12354){
+	amount=10;
+	provius_card=card;}
+else if(card==12534){
+	amount=15;
+	provius_card=card;}
+else if(card==15234){
+	amount=25;
+	provius_card=card;}
+else if(card==51234)   {
+	amount=50;
+	provius_card=card;}
+else {
+	amount=0;
+	relay=0;
+	lcd_cmd(0x01);  //Clear LCD screen
+  	lcd_cmd(0x81);  
+  	lcd("Invalid Card");
+	delay(150);
+	  }
+KWH=amount*2; // 1kwh=.05 Birr
+//counter=KWH*1000; // if the counter countes 1000 u consume 1 kwh
+if(KWH>0){
+	relay=1;
+	//start counter;  //starting counter.....
+	counter=KWH*1000;
+lcd_cmd(0x01);  //Clear LCD screen
+lcd_cmd(0x81); 	 
+lcd("S.Recharged:");
+lcd_cmd(0xc1);
+lcd_data((amount/10)+0x30);
+lcd_cmd(0xc2);
+lcd_data((amount%10)+0x30);
+lcd_cmd(0xc4);
+lcd("BIRR");
+delay(150);
+	}
+}
+void main(){
+ relay=0;
+ 	lcd_cmd(0x01);  //Clear LCD screen
+ 	lcd_cmd(0x81);  //cursure apointment 
+  	lcd("Welcome to EEPCO:");
+	delay(150);
+		serial_comm();
+		Send_msg("AT\r\n");
+           delay(20);    
+        Send_msg("AT+CMGF=1\r\n");
+           delay(20);
+     Send_msg("AT+CMGS=\"0910627548\"\r\n");
+           delay(20);
+        Send_msg(" ");
+           serial(0x1a);
+		   
+while(1){
+
+	
+	lcd_cmd(0x01);  //Clear LCD screen
+ 	lcd_cmd(0x81);  //cursure apointment 
+  	lcd("please recharge:");
+	delay(150);
+	lcd_cmd(0x01);
+	card_reader();	 //
+
+do{
+	
+		for(i=KWH;i>0;i--)
+		{
+			if(KWH<=0)
+				break;
+				
+		KWH--;
+		lcd_cmd(0x01);  //Clear LCD screen
+  		lcd_cmd(0x81);  
+  		lcd("R.KWH=");
+		lcd_data(((KWH/2)%10)+0x30);  
+		delay(50);
+		if(KWH==5){
+			lcd_cmd(0x01);  //Clear LCD screen
+  			lcd_cmd(0x81);  
+  				lcd("low balance");
+				lcd_cmd(0xc1);  
+  				lcd("Pleace ...");
+				delay(150);
+				card_reader();
+   				
+				}	
+	 }
+	 if(KWH<=0)
+				break;
+	
+	}while(KWH<=0);
+
+	lcd_cmd(0x01);  //Clear LCD screen
+  	lcd_cmd(0x81);  
+  	lcd("light cut due to ");
+	lcd_cmd(0xC2);
+    lcd("low balance");
+    delay(300);
+	relay=0;
+
+	
+}
+}
